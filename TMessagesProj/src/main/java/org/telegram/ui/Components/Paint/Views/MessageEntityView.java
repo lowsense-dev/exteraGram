@@ -49,7 +49,6 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Stories.recorder.PreviewView;
 import org.telegram.ui.Stories.recorder.StoryEntry;
 
-import java.io.File;
 import java.util.ArrayList;
 
 public class MessageEntityView extends EntityView {
@@ -1377,12 +1376,7 @@ public class MessageEntityView extends EntityView {
             themeInfo = Theme.getTheme(dayThemeName);
         }
         final String[] wallpaperLink = new String[1];
-        final SparseIntArray themeColors;
-        if (themeInfo.assetName != null) {
-            themeColors = Theme.getThemeFileValues(null, themeInfo.assetName, wallpaperLink);
-        } else {
-            themeColors = Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, wallpaperLink);
-        }
+        final SparseIntArray themeColors = Theme.readBaseThemeColors(themeInfo, wallpaperLink, true);
         currentColors.clear();
         int[] defaultColors = Theme.getDefaultColors();
         if (defaultColors != null) {

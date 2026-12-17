@@ -37,6 +37,7 @@ public class MessageDrawable extends Drawable {
     private int currentBackgroundHeight;
     public Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Paint selectedPaint;
+    private Paint blueglassOutline;
     private int currentColor;
     private int colorAlpha = 255;
     private int currentGradientColor1;
@@ -633,6 +634,8 @@ public class MessageDrawable extends Drawable {
         } else if (overrideRounding > 0) {
             rad = AndroidUtilities.lerp(dp(SharedConfig.bubbleRadius), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
             nearRad = AndroidUtilities.lerp(dp(Math.min(6, SharedConfig.bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+        } else if (usesBlueglassShape()) {
+            rad = nearRad = dp(blueglassRadiusDp());
         } else if (currentType == TYPE_PREVIEW) {
             rad = dp(6);
             nearRad = dp(6);
@@ -664,7 +667,7 @@ public class MessageDrawable extends Drawable {
         boolean invalidatePath;
         if (pathDrawCacheParams != null) {
             path = pathDrawCacheParams.path;
-            invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop, rad, nearRad, smallRad, shouldRemoveMessageTail());
+            invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop, rad, nearRad, smallRad, shouldRemoveMessageTail(), usesBlueglassShape());
         } else {
             path = this.path;
             invalidatePath = true;
@@ -684,6 +687,17 @@ public class MessageDrawable extends Drawable {
             paint.setAlpha(wasAlpha);
         } else {
             canvas.drawPath(path, p);
+        }
+        if (paintToUse == null && usesBlueglassShape() && !renderingBackgroundCache && !isCrossfadeBackground) {
+            if (blueglassOutline == null) {
+                blueglassOutline = new Paint(Paint.ANTI_ALIAS_FLAG);
+                blueglassOutline.setStyle(Paint.Style.STROKE);
+                blueglassOutline.setStrokeWidth(AndroidUtilities.dpf2(BlueglassPalette.BUBBLE_STROKE_DP));
+            }
+            final int edge = isSelected ? BlueglassPalette.EDGE_SELECTED : BlueglassPalette.EDGE;
+            blueglassOutline.setColor(edge);
+            blueglassOutline.setAlpha(Color.alpha(edge) * alpha / 255);
+            canvas.drawPath(path, blueglassOutline);
         }
         if (gradientShader != null && isSelected && paintToUse == null) {
             int color = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
@@ -707,6 +721,8 @@ public class MessageDrawable extends Drawable {
         } else if (overrideRounding > 0) {
             rad = AndroidUtilities.lerp(dp(SharedConfig.bubbleRadius), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
             nearRad = AndroidUtilities.lerp(dp(Math.min(6, SharedConfig.bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+        } else if (usesBlueglassShape()) {
+            rad = nearRad = dp(blueglassRadiusDp());
         } else if (currentType == TYPE_PREVIEW) {
             rad = dp(6);
             nearRad = dp(6);
@@ -728,7 +744,7 @@ public class MessageDrawable extends Drawable {
         boolean invalidatePath;
         if (pathDrawCacheParams != null) {
             path = pathDrawCacheParams.path;
-            invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop, rad, nearRad, smallRad, shouldRemoveMessageTail());
+            invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop, rad, nearRad, smallRad, shouldRemoveMessageTail(), usesBlueglassShape());
         } else {
             path = this.path;
             invalidatePath = true;
@@ -741,6 +757,16 @@ public class MessageDrawable extends Drawable {
 
     private void generatePath(Path path, Rect bounds, int padding, int rad, int smallRad, int nearRad, int top, boolean drawFullBottom, boolean drawFullTop, boolean customPaint) {
         path.rewind();
+        if (usesBlueglassShape()) {
+            // Reserve exactly the existing inset where a tail would have been.
+            rect.set(bounds.left + (isOut ? padding : dp(8)), bounds.top + padding,
+                    bounds.right - (isOut ? dp(8) : padding), bounds.bottom - padding);
+            if (!rect.isEmpty()) {
+                float radius = BlueglassPalette.clampRadius(rect.width(), rect.height(), rad);
+                path.addRoundRect(rect, radius, radius, Path.Direction.CW);
+            }
+            return;
+        }
         int heightHalf = (bounds.height() - padding) >> 1;
         if (rad > heightHalf) {
             rad = heightHalf;
@@ -883,8 +909,19 @@ public class MessageDrawable extends Drawable {
         path.close();
     }
 
+    private boolean usesBlueglassShape() {
+        return currentType == TYPE_TEXT && overrideColor == null && !isCompact()
+                && overrideRoundRadius == 0 && overrideRounding <= 0f && !botButtonsBottom
+                && Theme.isBlueglass(resourcesProvider);
+    }
+
+    private float blueglassRadiusDp() {
+        // Keep the user's non-default corner preference; don't rewrite global settings.
+        return BlueglassPalette.messageRadiusDp(SharedConfig.bubbleRadius);
+    }
+
     private boolean shouldRemoveMessageTail() {
-        return forceRemoveMessageTail || ExteraConfig.getRemoveMessageTail();
+        return forceRemoveMessageTail || ExteraConfig.getRemoveMessageTail() || usesBlueglassShape();
     }
 
     public void setDrawFullBubble(boolean drawFullBuble) {
@@ -952,15 +989,17 @@ public class MessageDrawable extends Drawable {
         int lastNearRad;
         int lastSmallRad;
         boolean lastRemoveMessageTail;
+        boolean lastBlueglassShape;
 
-        public boolean invalidatePath(Rect bounds, boolean drawFullBottom, boolean drawFullTop, int rad, int nearRad, int smallRad, boolean removeMessageTail) {
-            boolean invalidate = lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || lastRad != rad || lastNearRad != nearRad || lastSmallRad != smallRad || lastRemoveMessageTail != removeMessageTail || !drawFullTop || !drawFullBottom;
+        public boolean invalidatePath(Rect bounds, boolean drawFullBottom, boolean drawFullTop, int rad, int nearRad, int smallRad, boolean removeMessageTail, boolean blueglassShape) {
+            boolean invalidate = lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || lastRad != rad || lastNearRad != nearRad || lastSmallRad != smallRad || lastRemoveMessageTail != removeMessageTail || lastBlueglassShape != blueglassShape || !drawFullTop || !drawFullBottom;
             lastDrawFullTop = drawFullTop;
             lastDrawFullBottom = drawFullBottom;
             lastRad = rad;
             lastNearRad = nearRad;
             lastSmallRad = smallRad;
             lastRemoveMessageTail = removeMessageTail;
+            lastBlueglassShape = blueglassShape;
             lastRect.set(bounds);
             return invalidate;
         }

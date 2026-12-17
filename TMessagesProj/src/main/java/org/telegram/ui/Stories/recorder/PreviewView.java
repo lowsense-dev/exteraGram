@@ -1872,12 +1872,7 @@ public class PreviewView extends FrameLayout {
         }
         SparseIntArray currentColors = new SparseIntArray();
         final String[] wallpaperLink = new String[1];
-        final SparseIntArray themeColors;
-        if (themeInfo.assetName != null) {
-            themeColors = Theme.getThemeFileValues(null, themeInfo.assetName, wallpaperLink);
-        } else {
-            themeColors = Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, wallpaperLink);
-        }
+        final SparseIntArray themeColors = Theme.readBaseThemeColors(themeInfo, wallpaperLink, true);
         int[] defaultColors = Theme.getDefaultColors();
         if (defaultColors != null) {
             for (int i = 0; i < defaultColors.length; ++i) {

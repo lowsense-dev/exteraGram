@@ -46909,6 +46909,13 @@ public class ChatActivity extends BaseFragment implements
             return chatActivity != null ? chatActivity.isCompactMode() : SharedConfig.compactMode;
         }
 
+        @Override
+        public boolean isBlueglass() {
+            ChatActivity chat = activity != null ? activity.get() : null;
+            return chatTheme == null && (chat == null || chat.parentThemeDelegate == null || chat.parentThemeDelegate.isBlueglass())
+                    && Theme.isBlueglass(null);
+        }
+
         // a compact chat in a non-compact app draws its bubbles and service elements with its own resources
         private boolean ownCompactResources;
 

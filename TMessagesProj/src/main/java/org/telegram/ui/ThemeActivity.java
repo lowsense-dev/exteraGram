@@ -2281,7 +2281,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo) {
-            if (getParentActivity() == null || themeInfo.info != null && !themeInfo.themeLoaded || currentType == THEME_TYPE_NIGHT) {
+            if (themeInfo.isBlueglass() || getParentActivity() == null || themeInfo.info != null && !themeInfo.themeLoaded || currentType == THEME_TYPE_NIGHT) {
                 return;
             }
 

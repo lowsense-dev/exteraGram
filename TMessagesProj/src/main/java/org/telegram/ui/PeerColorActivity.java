@@ -144,7 +144,6 @@ import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stories.StoriesUtilities;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1460,12 +1459,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
         currentColors.clear();
         final String[] wallpaperLink = new String[1];
-        final SparseIntArray themeColors;
-        if (themeInfo.assetName != null) {
-            themeColors = Theme.getThemeFileValues(null, themeInfo.assetName, wallpaperLink);
-        } else {
-            themeColors = Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, wallpaperLink);
-        }
+        final SparseIntArray themeColors = Theme.readBaseThemeColors(themeInfo, wallpaperLink, true);
         int[] defaultColors = Theme.getDefaultColors();
         if (defaultColors != null) {
             for (int i = 0; i < defaultColors.length; ++i) {

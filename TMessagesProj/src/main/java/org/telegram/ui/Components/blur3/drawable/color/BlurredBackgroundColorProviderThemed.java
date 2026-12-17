@@ -7,6 +7,7 @@ import android.graphics.Color;
 
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.ui.ActionBar.BlueglassPalette;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 
@@ -52,8 +53,15 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
         return isCompactGlass() && Color.alpha(Theme.getColor(compactOutlineKey, resourcesProvider)) != 0;
     }
 
+    private boolean isBlueglassComposer() {
+        return (compactOutlineKey == Theme.key_chat_compact_inputGlassOutline
+                || compactOutlineKey == Theme.key_chat_compact_buttonGlassOutline)
+                && Theme.isBlueglass(resourcesProvider) && !Theme.isCompactMode(resourcesProvider);
+    }
+
     @Override
     public int getOutlineColor() {
+        if (isBlueglassComposer()) return BlueglassPalette.COMPOSER_EDGE;
         return isCompactGlass() ? Theme.getColor(compactOutlineKey, resourcesProvider) : 0;
     }
 
@@ -126,14 +134,14 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
     @Override
     public int getStrokeColorTop() {
         checkThemeGeneration();
-        if (hasCompactOutline()) return 0;
+        if (hasCompactOutline() || isBlueglassComposer()) return 0;
         return strokeColorTop;
     }
 
     @Override
     public int getStrokeColorBottom() {
         checkThemeGeneration();
-        if (hasCompactOutline()) return 0;
+        if (hasCompactOutline() || isBlueglassComposer()) return 0;
         return strokeColorBottom;
     }
 }

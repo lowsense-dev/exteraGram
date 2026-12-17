@@ -1,0 +1,13 @@
+# Blueglass / «Синее стекло»
+
+Optional native dark theme for this source fork of [exteraGram](https://github.com/exteraSquad/exteraGram). Not affiliated with VK or exteraGram's developers.
+
+**Select:** Telegram Settings → Chat Settings → Browse Themes → Blueglass (the built-in dark card). On a Russian interface, look for «Синее стекло». To leave it, select another preset in the same list. It can also be chosen as a dark theme for automatic night mode; it is not the default and does not change the setting on upgrade.
+
+The theme draws a layered navy sky locally, uses distinct frosted and ink blue message surfaces, and adds tailless pill corners and fine borders to ordinary chat bubbles. It gives the existing separate composer and action controls a matching outline. The original VK-inspired reference was used for atmosphere, geometry, and hierarchy, not as app content or imagery. No VK logo, code, font, screenshot, account data, or asset is bundled. [VKUI](https://vkui.io/) is a public reference for semantic design roles.
+
+**Implementation:** The preset is registered as a fixed-color `ThemeInfo` with a stable local key and a localized name. Java supplies its palette, shape and synthetic wallpaper; there is no new `.attheme`. Existing upstream Night colors cover unmapped features. The theme participates in the usual picker, preview and night handling, and does not upload a theme to Telegram. Selecting it does not change your global corner-size preference or per-chat theme; explicit wallpaper overrides still take precedence. Compact mode, bot keyboards and media keep their existing bubble geometry. A separate light copy is not included.
+
+**Verification:** `python3 Tools/test_blueglass.py` checks persistence/rendering wiring, theme isolation, and contrast against the specified composite surfaces (sRGB/WCAG, not screenshots). It does not render the Android UI. For a device/emulator check, use a configured Android build environment and the upstream signing/API instructions. The current compile target is SDK 37, not the SDK 36 shown in the upstream README. Example for an emulator: `./gradlew :TMessagesProj:assembleLiteX64Debug`. Verify theme selection, cold start, rapid switching, wallpaper changes, day/night, blur on/off, selection, text input and Android navigation; include an existing chat-specific theme in the pass.
+
+This is a source modification, not an official release or a distributed APK. Preserve [upstream attribution and the additional terms](../ADDITIONAL_TERMS.md); any future binary distribution must use a distinct name and icon and keep the required attribution.

@@ -17,6 +17,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-orange.svg" alt="License"></a>
 </p>
 
+> **Source fork:** Adds [Blueglass](docs/blueglass.md), an optional code-native dark chat theme. Based on [exteraGram](https://github.com/exteraSquad/exteraGram); this is not an official exteraGram release.
+
 ## What it adds
 
 - Plugins written in Python that can hook into the app, with their own settings and an SDK

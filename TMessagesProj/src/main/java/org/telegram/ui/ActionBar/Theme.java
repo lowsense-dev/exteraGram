@@ -1355,6 +1355,7 @@ public class Theme {
         public String pathToFile;
         public String pathToWallpaper;
         public String assetName;
+        private boolean blueglass;
         public String slug;
         public boolean badWallpaper;
         public boolean isBlured;
@@ -1421,6 +1422,7 @@ public class Theme {
             this.pathToFile = other.pathToFile;
             this.pathToWallpaper = other.pathToWallpaper;
             this.assetName = other.assetName;
+            this.blueglass = other.blueglass;
             this.slug = other.slug;
             this.badWallpaper = other.badWallpaper;
             this.isBlured = other.isBlured;
@@ -1549,7 +1551,9 @@ public class Theme {
         }
 
         public String getName() {
-            if ("Blue".equals(name)) {
+            if (isBlueglass()) {
+                return getString(R.string.BlueglassThemeName);
+            } else if ("Blue".equals(name)) {
                 return getString(R.string.ThemeClassic);
             } else if ("Dark Blue".equals(name)) {
                 return getString(R.string.ThemeDark);
@@ -1675,7 +1679,10 @@ public class Theme {
             return "Monet Dark".equals(name) || "Monet Light".equals(name) || "Monet Black".equals(name);
         }
 
+        public boolean isBlueglass() { return blueglass; }
+
         public boolean isDark() {
+            if (isBlueglass()) return true;
             if (isDark != UNKNOWN) {
                 return isDark == DARK;
             }
@@ -2185,10 +2192,16 @@ public class Theme {
             return Theme.chat_animatedEmojiTextColorFilter;
         }
 
+        default boolean isBlueglass() { return false; }
+
         /** A chat's provider answers for its dialog, see SharedConfig#isCompactMode(int, long). */
         default boolean isCompactMode() {
             return SharedConfig.compactMode;
         }
+    }
+
+    public static boolean isBlueglass(ResourcesProvider resourcesProvider) {
+        return resourcesProvider != null ? resourcesProvider.isBlueglass() : currentTheme != null && currentTheme.isBlueglass();
     }
 
     public static boolean isCompactMode(ResourcesProvider resourcesProvider) {
@@ -4143,6 +4156,19 @@ public class Theme {
             themesDict.put(themeInfo.name, themeInfo);
         }
 
+        // Register before loading stored theme keys, just like any other built-in.
+        themeInfo = new ThemeInfo();
+        themeInfo.name = BlueglassPalette.THEME_KEY;
+        themeInfo.blueglass = true;
+        themeInfo.sortIndex = 9;
+        themeInfo.previewParsed = true;
+        themeInfo.previewBackgroundColor = BlueglassPalette.WALLPAPER_TOP;
+        themeInfo.previewBackgroundGradientColor1 = BlueglassPalette.WALLPAPER_BOTTOM;
+        themeInfo.previewInColor = 0xff4b5f80;
+        themeInfo.previewOutColor = 0xff334a74;
+        themes.add(themeInfo);
+        themesDict.put(themeInfo.getKey(), themeInfo);
+
         String themesString = themeConfig.getString("themes2", null);
 
         int remoteVersion = themeConfig.getInt("remote_version", 0);
@@ -4375,7 +4401,7 @@ public class Theme {
                     if (accent != null) {
                         info.overrideWallpaper = accent.overrideWallpaper;
                     }
-                } else if (info.isMonet()) {
+                } else if (info.isMonet() || info.isBlueglass()) {
                     info.loadWallpapers(themeConfig);
                 }
             }
@@ -5625,11 +5651,9 @@ public class Theme {
 
     private static void sortThemes() {
         Collections.sort(themes, (o1, o2) -> {
-            if (o1.pathToFile == null && o1.assetName == null) {
-                return -1;
-            } else if (o2.pathToFile == null && o2.assetName == null) {
-                return 1;
-            }
+            boolean legacyDefault1 = o1.pathToFile == null && o1.assetName == null && !o1.isBlueglass();
+            boolean legacyDefault2 = o2.pathToFile == null && o2.assetName == null && !o2.isBlueglass();
+            if (legacyDefault1 != legacyDefault2) return legacyDefault1 ? -1 : 1;
             return o1.name.compareTo(o2.name);
         });
     }
@@ -5830,7 +5854,7 @@ public class Theme {
             editorView.destroy();
         }
         try {
-            if (themeInfo.pathToFile != null || themeInfo.assetName != null) {
+            if (themeInfo.isBlueglass() || themeInfo.pathToFile != null || themeInfo.assetName != null) {
                 if (!nightTheme && save) {
                     SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                     SharedPreferences.Editor editor = preferences.edit();
@@ -5838,11 +5862,9 @@ public class Theme {
                     editor.apply();
                 }
                 String[] wallpaperLink = new String[1];
-                if (themeInfo.assetName != null) {
-                    currentColorsNoAccent = getThemeFileValues(null, themeInfo.assetName, null);
-                } else {
-                    currentColorsNoAccent = getThemeFileValues(new File(themeInfo.pathToFile), null, wallpaperLink);
-                }
+                currentColorsNoAccent = themeInfo.assetName != null && !themeInfo.isBlueglass()
+                        ? getThemeFileValues(null, themeInfo.assetName, null)
+                        : readBaseThemeColors(themeInfo, wallpaperLink);
                 themedWallpaperFileOffset = currentColorsNoAccent.get(key_wallpaperFileOffset, -1);
                 if (!TextUtils.isEmpty(wallpaperLink[0])) {
                     themedWallpaperLink = wallpaperLink[0];
@@ -5938,7 +5960,7 @@ public class Theme {
             FileLog.e(e);
         }
         BlurSettingsBottomSheet.onThemeApplyed();
-        if (previousTheme == null && save && !switchingNightTheme) {
+        if (!themeInfo.isBlueglass() && previousTheme == null && save && !switchingNightTheme) {
             MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
         }
     }
@@ -5954,8 +5976,9 @@ public class Theme {
         if (editorView != null) {
             editorView.destroy();
         }
+        final int generation = ++applyThemeGeneration;
         try {
-            if (themeInfo.pathToFile != null || themeInfo.assetName != null) {
+            if (themeInfo.isBlueglass() || themeInfo.pathToFile != null || themeInfo.assetName != null) {
                 if (!nightTheme && save) {
                     SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                     SharedPreferences.Editor editor = preferences.edit();
@@ -6046,7 +6069,7 @@ public class Theme {
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                    if (previousTheme == null && save && !switchingNightTheme) {
+                    if (!themeInfo.isBlueglass() && previousTheme == null && save && !switchingNightTheme) {
                         MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
                     }
                     if (onDone != null) {
@@ -6055,7 +6078,6 @@ public class Theme {
                 };
                 // only the file is parsed in background: the theme state (color tables, current theme) is changed on
                 // the UI thread, where it is read and written everywhere else
-                final int generation = ++applyThemeGeneration;
                 final Utilities.Callback<SparseIntArray> apply = colors -> AndroidUtilities.runOnUIThread(() -> {
                     if (generation != applyThemeGeneration) {
                         // a newer theme was applied meanwhile
@@ -6067,7 +6089,9 @@ public class Theme {
                     currentColorsNoAccent = colors;
                     next.run();
                 });
-                if (themeInfo.assetName != null) {
+                if (themeInfo.isBlueglass()) {
+                    Utilities.themeQueue.postRunnable(() -> apply.run(readBaseThemeColors(themeInfo, wallpaperLink)));
+                } else if (themeInfo.assetName != null) {
                     getThemeFileValuesInBackground(null, themeInfo.assetName, null, apply);
                 } else {
                     getThemeFileValuesInBackground(new File(themeInfo.pathToFile), null, wallpaperLink, apply);
@@ -6099,7 +6123,7 @@ public class Theme {
         } catch (Exception e) {
             FileLog.e(e);
         }
-        if (previousTheme == null && save && !switchingNightTheme) {
+        if (!themeInfo.isBlueglass() && previousTheme == null && save && !switchingNightTheme) {
             MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
         }
         if (onDone != null) {
@@ -7797,6 +7821,19 @@ public class Theme {
         Utilities.themeQueue.postRunnable(() -> {
             onDone.run(getThemeFileValues(file, assetName, wallpaperLink));
         });
+    }
+
+    /** Colors owned by the caller, shared by live application and the previews. */
+    public static SparseIntArray readBaseThemeColors(ThemeInfo info, String[] wallpaperLink) {
+        return readBaseThemeColors(info, wallpaperLink, false);
+    }
+
+    public static SparseIntArray readBaseThemeColors(ThemeInfo info, String[] wallpaperLink, boolean preferAsset) {
+        if (info.isBlueglass()) return BlueglassTheme.createColors();
+        if (info.assetName != null && preferAsset) return getThemeFileValues(null, info.assetName, wallpaperLink);
+        if (info.pathToFile != null) return getThemeFileValues(new File(info.pathToFile), null, wallpaperLink);
+        if (info.assetName != null) return getThemeFileValues(null, info.assetName, wallpaperLink);
+        return new SparseIntArray();
     }
 
     public static SparseIntArray getThemeFileValues(File file, String assetName, String[] wallpaperLink) {
@@ -9822,6 +9859,14 @@ public class Theme {
             settings.isWallpaperMotion = currentTheme.isMotion;
             settings.isPatternWallpaper = currentTheme.patternBgColor != 0;
         }
+        if (!overrideTheme && currentTheme.isBlueglass()) {
+            settings.wallpaper = new BlueglassWallpaper();
+            settings.themedWallpaper = settings.wallpaper;
+            settings.isWallpaperMotion = false;
+            settings.isPatternWallpaper = false;
+            settings.isCustomTheme = true;
+            return settings;
+        }
         if (!overrideTheme) {
             int backgroundColor = defaultTheme ? 0 : currentColors.get(key_chat_wallpaper);
             int gradientToColor3 = currentColors.get(key_chat_wallpaper_gradient_to3);
@@ -10122,6 +10167,7 @@ public class Theme {
     }
 
     public static Drawable getThemedWallpaper(boolean thumb, View ownerView) {
+        if (currentTheme.isBlueglass()) return new BlueglassWallpaper();
         int backgroundColor = currentColors.get(key_chat_wallpaper);
         File file = null;
         MotionBackgroundDrawable motionBackgroundDrawable = null;

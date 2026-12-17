@@ -398,15 +398,8 @@ public class EmojiThemes {
             return currentColors;
         }
 
-        SparseIntArray currentColorsNoAccent;
         String[] wallpaperLink = new String[1];
-        if (themeInfo.pathToFile != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, wallpaperLink);
-        } else if (themeInfo.assetName != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(null, themeInfo.assetName, wallpaperLink);
-        } else {
-            currentColorsNoAccent = new SparseIntArray();
-        }
+        SparseIntArray currentColorsNoAccent = Theme.readBaseThemeColors(themeInfo, wallpaperLink);
 
         items.get(index).wallpaperLink = wallpaperLink[0];
 
@@ -473,15 +466,8 @@ public class EmojiThemes {
             }
         }
 
-        SparseIntArray currentColorsNoAccent;
         String[] wallpaperLink = new String[1];
-        if (themeInfo.pathToFile != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, wallpaperLink);
-        } else if (themeInfo.assetName != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(null, themeInfo.assetName, wallpaperLink);
-        } else {
-            currentColorsNoAccent = new SparseIntArray();
-        }
+        SparseIntArray currentColorsNoAccent = Theme.readBaseThemeColors(themeInfo, wallpaperLink);
 
         items.get(index).wallpaperLink = wallpaperLink[0];
 
@@ -688,14 +674,7 @@ public class EmojiThemes {
     }
 
     public static SparseIntArray getPreviewColors(Theme.ThemeInfo themeInfo) {
-        SparseIntArray currentColorsNoAccent;
-        if (themeInfo.pathToFile != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, null);
-        } else if (themeInfo.assetName != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(null, themeInfo.assetName, null);
-        } else {
-            currentColorsNoAccent = new SparseIntArray();
-        }
+        SparseIntArray currentColorsNoAccent = Theme.readBaseThemeColors(themeInfo, null);
         SparseIntArray currentColors = currentColorsNoAccent.clone();
         Theme.ThemeAccent themeAccent = themeInfo.getAccent(false);
         if (themeAccent != null) {
