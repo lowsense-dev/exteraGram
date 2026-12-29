@@ -1,0 +1,157 @@
+"""Translate outgoing text and media captions before sending them."""
+
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from android_utils import run_on_ui_thread
+from client_utils import get_send_messages_helper, RequestCallback
+from java import dynamic_proxy
+from java.util import ArrayList
+from org.telegram.tgnet import TLRPC
+from org.telegram.messenger import ConnectionsManager
+from org.telegram.ui.Components import TranslateAlert2
+from com.exteragram.messenger.translator import TranslatorUtils
+from com.exteragram.messenger.translator.providers import GoogleTranslator, YandexTranslator
+from ui.bulletin import BulletinHelper
+from ui.settings import Header, Selector, Switch, Text
+
+__id__ = "auto_translate_outgoing"
+__name__ = "Outgoing translator"
+__description__ = "Translate outgoing messages and captions before sending."
+__author__ = "exteraGram"
+__version__ = "1.0.0"
+__icon__ = "exteraPlugins/1"
+__app_version__ = ">=13.2.1"
+__sdk_version__ = ">=1.4.6.4"
+
+LANGUAGES = (
+    ("English", "en"), ("Arabic", "ar"), ("Azerbaijani", "az"),
+    ("Belarusian", "be"), ("Bulgarian", "bg"), ("Chinese", "zh"),
+    ("Czech", "cs"), ("Danish", "da"), ("Dutch", "nl"),
+    ("Estonian", "et"), ("Finnish", "fi"), ("French", "fr"),
+    ("Georgian", "ka"), ("German", "de"), ("Greek", "el"),
+    ("Hebrew", "he"), ("Hindi", "hi"), ("Hungarian", "hu"),
+    ("Indonesian", "id"), ("Italian", "it"), ("Japanese", "ja"),
+    ("Kazakh", "kk"), ("Korean", "ko"), ("Latvian", "lv"),
+    ("Lithuanian", "lt"), ("Norwegian", "no"), ("Persian", "fa"),
+    ("Polish", "pl"), ("Portuguese", "pt"), ("Romanian", "ro"),
+    ("Russian", "ru"), ("Serbian", "sr"), ("Slovak", "sk"),
+    ("Spanish", "es"), ("Swedish", "sv"), ("Tajik", "tg"),
+    ("Thai", "th"), ("Turkish", "tr"), ("Ukrainian", "uk"),
+    ("Urdu", "ur"), ("Uzbek", "uz"), ("Vietnamese", "vi"),
+)
+PROVIDERS = ("Google", "Yandex", "Telegram")
+
+
+class _TranslationCallback(dynamic_proxy(TranslatorUtils.TranslateCallback)):
+    def __init__(self, done):
+        super().__init__()
+        self.done = done
+
+    def onSuccess(self, *args):
+        if len(args) == 1 and isinstance(args[0], TLRPC.TL_textWithEntities):
+            self.done(args[0])
+
+    def onFailed(self, *args):
+        self.done(None)
+
+    def onReqId(self, req_id):
+        pass
+
+
+class OutgoingTranslator(BasePlugin):
+    def on_plugin_load(self):
+        self._pending = {}
+        self._resending = set()
+        self._next_id = 0
+        self.add_on_send_message_hook()
+
+    def on_plugin_unload(self):
+        self._pending.clear()
+        self._resending.clear()
+
+    def create_settings(self):
+        return [
+            Header("Outgoing translation"),
+            Switch("enabled", "Translate outgoing messages", True),
+            Selector("language", "Target language", 0, [name for name, _ in LANGUAGES]),
+            Selector("provider", "Translation provider", 0, list(PROVIDERS)),
+            Text("Messages and media captions are translated before sending. "
+                 "If translation fails, the message is not sent. "
+                 "Text is shared with the selected provider."),
+        ]
+
+    def on_send_message_hook(self, account, params):
+        if params in self._resending or not self.get_setting("enabled", True):
+            return HookResult()
+        if params.retryMessageObject is not None:
+            return HookResult()
+        field = "message" if params.message and params.message.strip() else "caption"
+        original = getattr(params, field)
+        if not original or not original.strip():
+            return HookResult()
+        try:
+            language = LANGUAGES[int(self.get_setting("language", 0))][1]
+            provider_name = PROVIDERS[int(self.get_setting("provider", 0))]
+        except (ValueError, IndexError, TypeError):
+            BulletinHelper.show_error("Select a valid translation language and provider")
+            return HookResult(strategy=HookStrategy.CANCEL)
+
+        self._next_id += 1
+        request_id = self._next_id
+        self._pending[request_id] = (account, params, field)
+
+        def done(translated):
+            run_on_ui_thread(lambda: self._finish(request_id, translated))
+
+        try:
+            self._translate(provider_name, account, original, params.entities, language, done, request_id)
+        except Exception as exc:
+            self._pending.pop(request_id, None)
+            self.log(f"Outgoing translation failed: {exc}")
+            BulletinHelper.show_error("Translation failed; message not sent")
+        return HookResult(strategy=HookStrategy.CANCEL)
+
+    def _translate(self, provider_name, account, text, entities, language, done, request_id):
+        if provider_name == "Telegram":
+            request = TLRPC.TL_messages_translateText()
+            request.flags |= 2
+            request.to_lang = language
+            source = TLRPC.TL_textWithEntities()
+            source.text = text
+            source.entities = entities if entities is not None else ArrayList()
+            request.text.add(source)
+
+            def receive(response, error):
+                translated = None
+                if error is None and isinstance(response, TLRPC.TL_messages_translateResult) and response.result:
+                    translated = TranslateAlert2.preprocess(source, response.result[0])
+                done(translated)
+
+            ConnectionsManager.getInstance(account).sendRequest(request, RequestCallback(receive))
+            return
+
+        provider = GoogleTranslator.getInstance() if provider_name == "Google" else YandexTranslator.getInstance()
+        if not provider.isLanguageSupported(language):
+            done(None)
+            return
+        callback = _TranslationCallback(done)
+        self._pending[request_id] += (callback,)
+        provider.translate(text, "auto", language, entities if entities is not None else ArrayList(), callback)
+
+    def _finish(self, request_id, translated):
+        pending = self._pending.pop(request_id, None)
+        if pending is None or self.stop_event.is_set():
+            return
+        account, params, field = pending[:3]
+        if translated is None or not translated.text or not translated.text.strip():
+            BulletinHelper.show_error("Translation failed; message not sent")
+            return
+        setattr(params, field, translated.text)
+        params.entities = translated.entities
+        self._resending.add(params)
+        try:
+            get_send_messages_helper(account).sendMessage(params)
+        except Exception as exc:
+            self.log(f"Could not send translated message: {exc}")
+            BulletinHelper.show_error("Could not send translated message")
+        finally:
+            self._resending.discard(params)
